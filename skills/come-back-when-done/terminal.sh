@@ -4,7 +4,8 @@
 #   terminal.sh where        print which display the terminal window is on
 #   terminal.sh off-retina   if it sits on a Retina display, move it to another one
 #   terminal.sh to-retina    move it onto the Retina display
-#   terminal.sh shake        wobble the window in place
+#   terminal.sh shake        buzz the window in place
+#   terminal.sh arrive       to-retina + raise + shake, silent (one process)
 #   terminal.sh summon       to-retina + raise + sound and shake together
 #
 # Everything is discovered at run time — the Retina display is identified by its
@@ -172,7 +173,21 @@ glide() { # x1 y1 w1 h1  x0 y0 w0 h0   (the from-geometry is passed in, never re
     if [ "${RAISE_WHILE_GLIDING:-0}" = "1" ]; then raise; fi
     return
   fi
-  if [ "${CBWD_GLIDE:-1}" = "0" ] || [ "$steps" -lt 2 ]; then
+  # Default since 2026-11-10: no slide. Victor: the window should not drift in,
+  # it should just BE in the middle of the screen and then shake. The jump and the
+  # raise share one script — two process starts would cost ~0.6s of the 1.5s budget.
+  if [ "${CBWD_GLIDE:-0}" = "0" ] || [ "$steps" -lt 2 ]; then
+    if [ -n "$TERM_WIN_ID" ]; then
+      local up=''
+      [ "${RAISE_WHILE_GLIDING:-0}" = "1" ] && up="activate
+        set frontmost of window id $TERM_WIN_ID to true
+        set index of window id $TERM_WIN_ID to 1"
+      osascript -e "tell application \"Terminal\"
+        set bounds of window id $TERM_WIN_ID to {$x1, $y1, $(( x1 + w1 )), $(( y1 + h1 ))}
+        $up
+      end tell" >/dev/null 2>&1 || true
+      return
+    fi
     if [ "${RAISE_WHILE_GLIDING:-0}" = "1" ]; then raise; fi
     win_set "$x1" "$y1" "$w1" "$h1"; return
   fi
@@ -268,14 +283,17 @@ place_on() { # "idx x y w h scale retina primary"
   glide $PLACED "$wx" "$wy" "$ow" "$oh"
 }
 
-# A short horizontal wobble, so the summon is visible even with the volume down.
-# Damped: each swing is a fraction of the one before, so it reads as a window
-# settling down rather than a window being rattled — and it ends in place.
+# A short horizontal buzz, so the summon is visible even with the volume down.
+# Lightly damped: it should read as a phone vibrating, not a window gently
+# settling — and it still ends exactly in place.
 # The whole oscillation runs inside ONE osascript call: launching osascript per
 # step costs ~50ms and turns a shake into a stutter.
 shake() {
   [ "${CBWD_SHAKE:-1}" = "0" ] && return 0
-  local px="${CBWD_SHAKE_PX:-26}" times="${CBWD_SHAKE_TIMES:-4}" frames="${CBWD_SHAKE_FRAMES:-260}"
+  # Defaults since 2026-11-10: a quick, agitated buzz rather than a slow ring-down —
+  # 6 swings over 90 frames (~9ms each, measured) ≈ 0.8s, so jump + buzz stays
+  # under Victor's 1.5s ceiling for the whole summon.
+  local px="${CBWD_SHAKE_PX:-24}" times="${CBWD_SHAKE_TIMES:-6}" frames="${CBWD_SHAKE_FRAMES:-90}"
 
   # A damped sinusoid: `times` swings there-and-back under an envelope that fades
   # to zero, so the window rings down and stops exactly where it started. The
@@ -286,7 +304,7 @@ shake() {
     pi = 3.14159265358979
     for (i = 1; i <= n; i++) {
       t = i / n
-      printf "%s%d", (i > 1 ? ", " : ""), int(a * (1 - t) ^ 1.6 * sin(2 * pi * c * t) + 0.5)
+      printf "%s%d", (i > 1 ? ", " : ""), int(a * (1 - t) ^ 0.7 * sin(2 * pi * c * t) + 0.5)
     }
   }')"
 
@@ -352,6 +370,18 @@ case "${1:-}" in
 
   shake)
     shake; echo "shook the \"$APP\" window"
+    ;;
+
+  arrive)
+    # summon without the sound: jump to the middle of the Retina screen, in front,
+    # and buzz. One process, so the window is resolved once — two separate
+    # to-retina + shake calls cost ~0.4s more.
+    target="$(retina_line || true)"
+    RAISE_WHILE_GLIDING=1
+    if [ -n "$target" ]; then place_on "$target"; else raise; fi
+    shake
+    [ -n "$PLACED" ] && settle $PLACED
+    echo "arrived: \"$APP\" raised${target:+ in the middle of the Retina display} and shaken, silently"
     ;;
 
   summon)

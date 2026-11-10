@@ -28,11 +28,12 @@ confirming it, then get on with the real work.
 bash "${CLAUDE_PLUGIN_ROOT}/skills/come-back-when-done/terminal.sh" summon
 ```
 
-Raises the window first, then **slides** it from wherever it was parked across to
-the Retina display — the travel is the point, it pulls the eye along instead of
-making the user find a window that blinked into existence. On arrival it plays a
-sound and rings the window down with a damped wobble, four swings each smaller
-than the last, so the summon still registers when the volume is down. Run it
+The window **jumps** straight to the middle of the Retina display, in front of
+everything, then plays a sound and **buzzes** in place — six quick, lightly damped
+swings, like a phone vibrating — so the summon still registers when the volume is
+down. No slide across the monitors (Victor, 2026-11-10: the window should wake up
+right in the centre and shake, not drift in). From the jump to the last swing it
+takes ~1.2s; the ~0.5s before it, finding the window and the displays, is invisible. Run it
 **after** everything else is finished, including
 the final summary — it is the signal that the turn is over, so anything that
 happens after it is something the user has already been told is done.
@@ -52,6 +53,7 @@ user asked to be fetched, and a blocked task is exactly when being fetched matte
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/come-back-when-done/terminal.sh" where   # which display, is it Retina
+bash "${CLAUDE_PLUGIN_ROOT}/skills/come-back-when-done/terminal.sh" arrive  # summon without the sound (one process)
 bash "${CLAUDE_PLUGIN_ROOT}/skills/come-back-when-done/screens.sh"          # all displays, TSV
 ```
 
@@ -64,11 +66,11 @@ environment variables override the guesses if needed:
 | `CBWD_TERMINAL_APP` | process name to drive, e.g. `Terminal`, `iTerm2`, `Ghostty`, `Code` |
 | `CBWD_WINDOW_ID` | Apple Terminal window id to drive, skipping tty resolution |
 | `CBWD_SOUND` | path to a different sound file |
-| `CBWD_SHAKE=0` | turn the wobble off |
-| `CBWD_SHAKE_PX` / `CBWD_SHAKE_TIMES` | first swing in pixels (default 26) and number of swings (default 4) |
-| `CBWD_SHAKE_FRAMES` | frames the whole wobble is drawn over (default 260 ≈ 0.5s) |
-| `CBWD_GLIDE=0` | teleport between displays instead of sliding |
-| `CBWD_GLIDE_STEPS` | frames per slide (default 200 ≈ 0.5s) |
+| `CBWD_SHAKE=0` | turn the buzz off |
+| `CBWD_SHAKE_PX` / `CBWD_SHAKE_TIMES` | first swing in pixels (default 24) and number of swings (default 6) |
+| `CBWD_SHAKE_FRAMES` | frames the whole buzz is drawn over (default 90 ≈ 0.8s, ~9ms a frame measured) |
+| `CBWD_GLIDE=1` | slide between displays instead of jumping (the pre-2026-11-10 behaviour) |
+| `CBWD_GLIDE_STEPS` | frames per slide, when gliding (default 200) |
 
 `where` prints the window it resolved, so it doubles as the check that the right
 one is being driven.
@@ -82,13 +84,13 @@ exact hint if it is missing.
 
 - macOS only. Display geometry comes from AppKit's `NSScreen` via JXA, which ships
   with the OS — there is nothing to install.
-- Both animations are paced by frame count, not by `delay`: AppleScript's `delay`
+- The animations are paced by frame count, not by `delay`: AppleScript's `delay`
   never actually sleeps less than ~100ms however small a number it is given, which
-  turns a slide into a slideshow. One window move inside a running script costs
-  ~3ms, so the frame count is the honest knob. Starting an `osascript` process,
-  by contrast, costs ~0.3s — which is why each animation is a single script, the
+  turns any animation into a slideshow. One window move inside a running script costs
+  3–9ms (9ms measured on 2026-11-10, Terminal), so the frame count is the honest knob. Starting an `osascript` process,
+  by contrast, costs ~0.3s — which is why each animation is a single script, the jump and the raise share one, the
   display layout is read once per command, and the exact landing position is the
-  last statement of the slide rather than a call after it.
+  last statement of the jump rather than a call after it.
 - The window moved is **this session's own**, not the frontmost one. That matters
   whenever more than one terminal window is open: System Events' `window 1` is
   whichever window is in front at that instant, so a session that summoned itself
