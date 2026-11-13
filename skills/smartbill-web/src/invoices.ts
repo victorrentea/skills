@@ -392,6 +392,15 @@ export async function issueFromTemplate(page: Page, o: IssueOpts): Promise<{ sta
   await name.fill(o.description);
   await setLineNote(page, o.note);                        // never leave a stray BT-154
   const price = page.locator(ISSUE.modalPrice);
+  /* Some lines were entered as "Pretul include TVA: Da". Then the pre-tax
+   * #edit_product_price is DISABLED and only the gross total is editable, so
+   * fill() times out on a disabled input. --price is the NET unit price, so
+   * switch the line to "Nu" (price before VAT), which re-enables the field. */
+  if (await price.isDisabled()) {
+    await page.locator('#edit_product_is_vat_included_no').check({ force: true });
+    await price.waitFor({ state: 'visible' });
+    if (await price.isDisabled()) throw new Error('#edit_product_price stays disabled even with "Pretul include TVA: Nu"');
+  }
   await price.fill(o.price);
   /* The modal recomputes VAT and total from the price on blur, not on input.
    * Applying without it saves the OLD total against the NEW price. */
