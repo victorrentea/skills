@@ -362,6 +362,8 @@ export const ISSUE = {
 
 export interface IssueOpts {
   template: string | number;
+  /** Edit THIS issued invoice in place (same number) instead of copying `template`. */
+  editId?: string | number;
   description: string;
   price: string;                 // net unit price, as typed into the form
   qty?: string;
@@ -373,7 +375,7 @@ export interface IssueOpts {
 }
 
 export async function issueFromTemplate(page: Page, o: IssueOpts): Promise<{ staged: string }> {
-  await page.goto(url.copy(o.template), { waitUntil: 'domcontentloaded' });
+  await page.goto(o.editId ? url.edit(o.editId) : url.copy(o.template), { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(S.editPencil, { timeout: 30_000 });
 
   if (o.term) {
@@ -462,6 +464,10 @@ export async function issueFromTemplate(page: Page, o: IssueOpts): Promise<{ sta
   );
   const staged = `${row} | ${totals}`;
   if (o.dryRun) return { staged };
+
+  /* Editing an issued invoice keeps its number: the plain save is all it takes,
+   * and the caller verifies from the PDF, not from this form. */
+  if (o.editId) { await saveDocument(page, { strict: false }); return { staged }; }
 
   await page.click(S.saveInvoice);
   /* What follows the save moved once already (the old #view_save_disposition in

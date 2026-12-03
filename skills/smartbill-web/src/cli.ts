@@ -205,7 +205,7 @@ async function runApi(outDir: string): Promise<boolean> {
  * Browser commands. Playwright is imported lazily so the API path stays *
  * fast and works even without `npx playwright install`.                 *
  * ------------------------------------------------------------------ */
-const BROWSER_CMDS = ['login', 'list', 'find', 'issue', 'finalize', 'pdf', 'copy', 'edit', 'reclient', 'newclient', 'pickclient', 'setterm', 'touch', 'inspect', 'rmdraft', 'payweb', 'stornoweb',
+const BROWSER_CMDS = ['login', 'list', 'find', 'issue', 'finalize', 'pdf', 'copy', 'edit', 'reclient', 'newclient', 'pickclient', 'setterm', 'touch', 'inspect', 'rmdraft', 'payweb', 'stornoweb', 'reprice',
   'expenses', 'banktx', 'ibans', 'reconcile', 'glovo', 'glovo-orders'];
 
 async function runBrowser(outDir: string): Promise<boolean> {
@@ -536,6 +536,24 @@ async function runBrowser(outDir: string): Promise<boolean> {
       const rows = (await report(page, { from: stamp, to: stamp }))
         .filter(r => r.issueDate === stamp);
       out({ staged, issuedToday: rows });
+      return true;
+    }
+
+    /* Change the price (and line text) of an issued invoice IN PLACE, keeping its
+     * number - for a fix caught before the document went anywhere. Verified from
+     * the PDF, the only place that shows what was stored. */
+    if (cmd === 'reprice') {
+      const id = need('id');
+      const opts = { template: id, editId: id, description: need('desc'), price: need('price'),
+        term: flag('term'), note: flag('note'), dryRun: has('dry-run') };
+      const { staged } = await issueFromTemplate(page, opts);
+      if (opts.dryRun) { out({ dryRun: true, staged }); return true; }
+      const text = (await pdfText(await pdfBytes(page, id))).text.replace(/\s+/g, ' ');
+      const want = Number(opts.price).toFixed(2);
+      const shown = want.replace(/^(\d+)(\d{3})\./, '$1 $2.');
+      const ok = text.includes(shown) || text.includes(want);
+      out({ id, staged, pdfShowsPrice: ok });
+      if (!ok) throw new Error(`PDF of ${id} does not show ${want} - check it by hand`);
       return true;
     }
 

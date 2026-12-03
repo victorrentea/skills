@@ -177,6 +177,7 @@ appear nowhere in the API.
 | `sb -- find [--product X] [--client Y] [--from ..] [--to ..] [--details] [--json]` | search the report; `--product` matches invoice **lines**, `--details` prints each line |
 | `sb -- issue --template <id> --desc "..." --price 5000.00 [--qty 1] [--term "60 de zile"] [--vat "21 %"] [--mentions "..."] [--note "..."] [--dry-run]` | issue a **new** invoice off an existing one, changing the line, the price **and the VAT rate** |
 | `sb -- finalize --id <id>` | turn the unnumbered draft `issue` leaves into an issued, numbered document |
+| `sb -- reprice --id <id> --desc "..." --price 5000.00 [--term ..] [--dry-run]` | change the line and **price of an issued invoice in place**, keeping its number (a fix caught before the document went anywhere); verified from the PDF |
 | `sb -- copy --template <id> --csv rows.csv --out ./out` | copies a template invoice once per CSV row, swaps the line description, issues it, downloads the PDF |
 | `sb -- edit --csv edits.csv --out ./out` | rewrites the line description of existing invoices and re-downloads their PDFs |
 | `sb -- pdf --id <id> --out ./out [--name INV101.pdf]` | re-download one PDF by internal id |
