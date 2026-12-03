@@ -180,6 +180,7 @@ appear nowhere in the API.
 | `sb -- copy --template <id> --csv rows.csv --out ./out` | copies a template invoice once per CSV row, swaps the line description, issues it, downloads the PDF |
 | `sb -- edit --csv edits.csv --out ./out` | rewrites the line description of existing invoices and re-downloads their PDFs |
 | `sb -- pdf --id <id> --out ./out [--name INV101.pdf]` | re-download one PDF by internal id |
+| `sb -- stornoweb --id <id> [--mentions "..."] [--dry-run]` | reverse an issued invoice through *Storneaza factura* (`/documente/storneaza-factura/<id>/`), for while the API is off; saves a **draft** dated today, refuses a form whose total is not negative. Then `finalize`. Its "no confirmation" is the same false alarm as `issue`'s: check `find` before retrying |
 | `sb -- rmdraft --id <id>` | delete an **unnumbered draft** through the row menu; refuses anything issued |
 | `sb -- payweb --id <id> --date dd/mm/yyyy [--iban ..] [--value ..] [--type p] [--dry-run]` | record a receipt through the *Incaseaza* modal, at the BNR rate of the value date — see *Recording a payment* |
 | `sb -- inspect --id <id> [--page edit\|view\|report] [--js expr]` | read-only dump, for when SmartBill moves a selector |

@@ -29,6 +29,7 @@ export const url = {
   edit: (id: string | number) => `${BASE}/documente/editare/factura/${id}/`,
   view: (id: string | number) => `${BASE}/raport/factura/${id}/`,
   pdf: (id: string | number) => `${BASE}/documente/pdf/factura/${id}/`,
+  storno: (id: string | number) => `${BASE}/documente/storneaza-factura/${id}/`,
   report: `${BASE}/raport/facturi/`,
 };
 
@@ -500,4 +501,40 @@ export async function finalizeDraft(page: Page, id: string | number): Promise<vo
     if (Date.now() > deadline) throw new Error(`draft ${id} still shows the Salveaza button - it was not finalised`);
     await new Promise(r => setTimeout(r, 500));
   }
+}
+
+/* Reverse an issued invoice through the web app, for when the API is off.
+ * "Storneaza factura" on the view page calls storno_invoice(id), which only
+ * navigates to /documente/storneaza-factura/<id>/: an emitere form prefilled
+ * with the negated lines, dated today. Saving it lands a DRAFT, exactly like
+ * `issue`, so `finalize` numbers it afterwards. --mentions replaces the
+ * copied "Mentiuni" (the original's rate note would otherwise ride along). */
+export async function stornoFromInvoice(
+  page: Page, id: string | number, o: { mentions?: string; dryRun?: boolean } = {},
+): Promise<{ staged: string }> {
+  await page.goto(url.storno(id), { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(S.saveInvoice, { timeout: 30_000 });
+  if (o.mentions !== undefined) await page.locator('textarea[name="mentions"]').fill(o.mentions);
+  const staged = await page.evaluate<string>(
+    `JSON.stringify({ url: location.href,
+        rows: Array.from(document.querySelectorAll('a.emitere_edit')).map(function(a){
+          var p = a.closest('tr') || a.parentElement.parentElement; return p.innerText.replace(/\\s+/g,' ').trim(); }),
+        mentions: (document.querySelector('textarea[name="mentions"]')||{}).value,
+        net: (document.querySelector('#total_value_input')||{}).value,
+        vat: (document.querySelector('#total_vat_input')||{}).value,
+        total: (document.querySelector('#total_input')||{}).value,
+        date: [(document.querySelector('#issue_day')||{}).value,(document.querySelector('#issue_month')||{}).value,(document.querySelector('#issue_year')||{}).value].join('/') })`
+  );
+  const t = JSON.parse(staged);
+  if (!(Number(String(t.total).replace(/[\s,]/g, '')) < 0)) throw new Error(`storno form total is not negative: ${staged}`);
+  if (o.dryRun) return { staged };
+  await page.click(S.saveInvoice);
+  const deadline = Date.now() + 45_000;
+  for (;;) {
+    if (await page.locator('text=/salvat cu succes/i').count().catch(() => 0)) break;
+    if (!/storneaza-factura/.test(page.url())) break;      // left the form = saved
+    if (Date.now() > deadline) throw new Error('no confirmation after saving the storno - check the report before retrying');
+    await new Promise(r => setTimeout(r, 500));
+  }
+  return { staged };
 }

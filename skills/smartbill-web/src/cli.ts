@@ -205,7 +205,7 @@ async function runApi(outDir: string): Promise<boolean> {
  * Browser commands. Playwright is imported lazily so the API path stays *
  * fast and works even without `npx playwright install`.                 *
  * ------------------------------------------------------------------ */
-const BROWSER_CMDS = ['login', 'list', 'find', 'issue', 'finalize', 'pdf', 'copy', 'edit', 'reclient', 'newclient', 'pickclient', 'setterm', 'touch', 'inspect', 'rmdraft', 'payweb',
+const BROWSER_CMDS = ['login', 'list', 'find', 'issue', 'finalize', 'pdf', 'copy', 'edit', 'reclient', 'newclient', 'pickclient', 'setterm', 'touch', 'inspect', 'rmdraft', 'payweb', 'stornoweb',
   'expenses', 'banktx', 'ibans', 'reconcile', 'glovo', 'glovo-orders'];
 
 async function runBrowser(outDir: string): Promise<boolean> {
@@ -213,7 +213,7 @@ async function runBrowser(outDir: string): Promise<boolean> {
   // "no saved session" from open().
   if (!BROWSER_CMDS.includes(cmd)) return false;
   const { open, login, autoLogin, jitter } = await import('./session.js');
-  const { list, report, lineText, issueFromTemplate, finalizeDraft, createFromTemplate, editDescription, downloadPdf, pdfBytes, url, S } = await import('./invoices.js');
+  const { list, report, lineText, issueFromTemplate, stornoFromInvoice, finalizeDraft, createFromTemplate, editDescription, downloadPdf, pdfBytes, url, S } = await import('./invoices.js');
   const { setInvoiceClient, addInvoiceClient, pickInvoiceClient } = await import('./clients.js');
 
   if (cmd === 'login') { await (has('manual') ? login() : autoLogin({ headless: !has('headed') })); return true; }
@@ -536,6 +536,17 @@ async function runBrowser(outDir: string): Promise<boolean> {
       const rows = (await report(page, { from: stamp, to: stamp }))
         .filter(r => r.issueDate === stamp);
       out({ staged, issuedToday: rows });
+      return true;
+    }
+
+    /* Storno through the web app (API off): stages the negated copy, saves a draft. */
+    if (cmd === 'stornoweb') {
+      const dryRun = has('dry-run');
+      const { staged } = await stornoFromInvoice(page, need('id'), { mentions: flag('mentions'), dryRun });
+      if (dryRun) { out({ dryRun: true, staged }); return true; }
+      const today = new Date();
+      const stamp = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
+      out({ staged, issuedToday: (await report(page, { from: stamp, to: stamp })).filter(r => r.issueDate === stamp) });
       return true;
     }
 
